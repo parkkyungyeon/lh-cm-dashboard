@@ -331,7 +331,9 @@ function listRows(){
     const nm = r => D.firms[r.k] ? D.firms[r.k].n : "";
     const lead = [...new Set(mem.filter(r => r.lead && r.g === "m").map(nm))];
     const subs = [...new Set(mem.filter(r => !r.lead && r.g === "m").map(nm))];
-    const share = [...new Set(mem.filter(r => r.g === "s").map(nm))];
+    const sf = new Map();
+    mem.filter(r => r.g === "s").forEach(r => { const k = nm(r); if (!sf.has(k)) sf.set(k, new Set()); sf.get(k).add(r.f); });
+    const share = [...sf].map(([k, fs]) => `${k}(${["건설","통신","소방"].filter(f => fs.has(f)).join("·")})`);
     return {n, lead: lead.join(", "), subs: subs.join(", "), share: share.join(", "), cur: inR(n.date, FROM, TO)};
   }).filter(x => !q || x.n.nm.includes(q) || (x.lead + x.subs + x.share).includes(q))
     .sort((a,b) => String(b.n.date).localeCompare(String(a.n.date)));
