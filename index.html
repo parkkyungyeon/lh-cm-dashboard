@@ -410,7 +410,7 @@ if (!PRESETS.some(p => p.id === PRESET)) PRESET = "custom";
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => showTab(b.dataset.tab));
 function showTab(t){
   document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x.dataset.tab === t));
-  ["rank","share","list","about"].forEach(x => $("#tab-" + x).classList.toggle("hidden", x !== t));
+  ["rank","share","list","pre","about"].forEach(x => $("#tab-" + x).classList.toggle("hidden", x !== t));
 }
 $("#exclInfo").onclick = () => { $("#listScope").value = "excl"; showTab("list"); render(); };
 $("#inclAll").onclick = () => { if (!EXC.size) return toast("제외한 사업이 없습니다."); EXC.clear(); toast("모든 사업을 다시 포함했습니다."); render(); };
@@ -461,7 +461,7 @@ document.querySelectorAll("[data-copy]").forEach(b => b.onclick = async () => {
 });
 $("#printBtn").onclick = () => {
   const cur = document.querySelector("nav button.on").dataset.tab;
-  ["rank","share"].forEach(t => $("#tab-" + t).classList.remove("hidden"));
+  ["rank","share"].concat(D.notices.some(n => n.pre) ? ["pre"] : []).forEach(t => $("#tab-" + t).classList.remove("hidden"));
   ["list","about"].forEach(t => $("#tab-" + t).classList.add("hidden"));
   window.print(); showTab(cur);
 };
