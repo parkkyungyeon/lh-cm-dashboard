@@ -54,12 +54,12 @@ td.sep,th.sep{border-left:2px solid var(--line)}
 .empty{padding:30px;text-align:center;color:var(--muted)}
 .pill{display:inline-block;font-size:11px;border-radius:10px;padding:1px 8px}
 .pill.main{background:var(--accent-soft);color:var(--accent)} .pill.sub{background:#ecfdf3;color:var(--ok)}
-tfoot td{font-weight:700;background:var(--head)}
+tfoot td,tr.sum td{font-weight:700;background:var(--head)}
 .stk th:nth-child(1),.stk td:nth-child(1){position:sticky;left:0;min-width:64px;width:64px;z-index:2;background:#fff}
 .stk th:nth-child(2),.stk td:nth-child(2){position:sticky;left:64px;z-index:2;background:#fff;box-shadow:inset -1px 0 0 var(--line)}
 .stk thead th:nth-child(-n+2){background:var(--head);z-index:3}
 .stk thead tr.g th{position:sticky;top:0}
-.stk tfoot td:nth-child(-n+2){background:var(--head)}
+.stk tfoot td:nth-child(-n+2),.stk tr.sum td:nth-child(-n+2){background:var(--head)}
 .stk tr.chg td.name{background:#fffbea!important}
 .modal-bg{position:fixed;inset:0;background:rgba(15,23,42,.35);display:none;align-items:center;justify-content:center;z-index:10;padding:16px}
 .modal-bg.on{display:flex}
@@ -105,6 +105,7 @@ td.chk input{width:16px;height:16px;cursor:pointer}
     <button data-tab="rank" class="on">종합 순위</button>
     <button data-tab="share">분담업체</button>
     <button data-tab="list">사업별 내역</button>
+    <button data-tab="pre">계약 전 사업 <span id="preCnt"></span></button>
     <button data-tab="about">계산 기준</button>
   </nav>
 </header>
@@ -133,6 +134,11 @@ td.chk input{width:16px;height:16px;cursor:pointer}
     </div>
     <div class="card tbl"><table id="tblShare" class="stk"></table></div>
     <p class="hint">분담이행 업체의 금액입니다(대표사가 맡지 않은 면허 분야를 따로 책임진 업체, 주로 소방·정보통신). 초록 숫자는 <b class="prevDateTxt"></b> 자료 대비 변동입니다.</p>
+  </section>
+
+  <section id="tab-pre" class="hidden">
+    <p class="hint" style="margin-top:0">개찰로 낙찰자는 정해졌지만 아직 계약하지 않은 사업입니다(기간과 관계없이 전체). 금액은 낙찰금액이며, 분야 비율은 공고에 첨부된 배치계획표의 직접인건비 기준입니다. 낙찰 대표사는 건설 분야 <span class="lp"></span>%로 가정하고, 확인된 참여사가 있으면 함께 표시합니다. 계약이 체결되면 나라장터 계약업체 정보로 자동으로 바뀝니다.</p>
+    <div class="card tbl"><table id="tblPre"></table></div>
   </section>
 
   <section id="tab-list" class="hidden">
@@ -288,16 +294,17 @@ function renderMain(){
   const q = $("#q").value.trim(), hz = $("#hideZero").checked, oc = $("#onlyChg").checked;
   const rows = sortRows(all, s).filter(r => (!q || r.name.includes(q) || r.full.includes(q)) && (!hz || r.total > 0) && (!oc || r.changed));
   const sum = k => all.reduce((a,r) => a + r[k], 0);
+  const tot = `<td></td><td class="l">합계</td><td>${fmt(sum("total"))}</td><td>${fmt(sum("main"))}</td><td>${fmt(sum("sub"))}</td><td class="c"></td><td class="c">${sum("mc")}</td><td class="c">${sum("sc")}</td><td class="sep">${fmt(sum("prev25"))}</td><td>${fmt(sum("two"))}</td><td></td>`;
   $("#tblMain").innerHTML = `<thead>${grpHead(6, 3)}
   <tr>${th("순위","rank",s,"c")}${th("업체명","name",s,"l")}${th("수주금액","total",s)}${th("주간금액","main",s)}${th("부간금액","sub",s)}${th("전체","cnt",s,"c")}${th("주간건수","mc",s,"c")}${th("부간건수","sc",s,"c")}${th("전년 동기","prev25",s,"sep")}${th("2개년 합","two",s)}${th("2개년 순위","twoRank",s,"c")}</tr></thead>
-  <tbody>${rows.map(r => `<tr data-k="${esc(r.k)}" data-g="m" class="${r.total ? "" : "zero"} ${r.changed ? "chg" : ""}">
+  <tbody><tr class="sum">${tot}</tr>${rows.map(r => `<tr data-k="${esc(r.k)}" data-g="m" class="${r.total ? "" : "zero"} ${r.changed ? "chg" : ""}">
     <td class="c">${r.rank}${mv(r.rank, r.prevRank, r.isNew)}</td>
     <td class="name" title="${esc(r.full)}">${esc(r.name)}${r.pre ? '<span class="pre">계약 전 포함</span>' : ""}</td>
     <td><b>${fmt(r.total)}</b>${dAmt(r)}</td><td>${fmt(r.main)}</td><td>${fmt(r.sub)}</td>
     <td class="c">${r.cnt}${dCnt(r)}</td><td class="c">${r.mc}</td><td class="c">${r.sc}</td>
     <td class="sep">${fmt(r.prev25)}</td><td>${fmt(r.two)}</td><td class="c">${r.twoRank}${mv(r.twoRank, r.prevTwoRank, r.isNew)}</td></tr>`).join("")
     || `<tr><td colspan="11" class="empty">해당 업체가 없습니다.</td></tr>`}</tbody>
-  <tfoot><tr><td></td><td class="l">합계</td><td>${fmt(sum("total"))}</td><td>${fmt(sum("main"))}</td><td>${fmt(sum("sub"))}</td><td class="c"></td><td class="c">${sum("mc")}</td><td class="c">${sum("sc")}</td><td class="sep">${fmt(sum("prev25"))}</td><td>${fmt(sum("two"))}</td><td></td></tr></tfoot>`;
+  <tfoot><tr>${tot}</tr></tfoot>`;
   $("#sortInfo").innerHTML = sortInfo(sortMain, {k:"rank", d:1});
   return all;
 }
@@ -305,14 +312,15 @@ function renderShare(){
   const all = derive("s"), s = sortShare, q = $("#q2").value.trim();
   const rows = sortRows(all, s).filter(r => !q || r.name.includes(q) || r.full.includes(q));
   const sum = k => all.reduce((a,r) => a + r[k], 0);
+  const tot = `<td></td><td class="l">합계</td><td>${fmt(sum("total"))}</td><td></td><td></td><td></td><td class="sep">${fmt(sum("prev25"))}</td><td>${fmt(sum("two"))}</td><td></td>`;
   $("#tblShare").innerHTML = `<thead>${grpHead(4, 3)}
   <tr>${th("순위","rank",s,"c")}${th("업체명","name",s,"l")}${th("수주금액","total",s)}${th("건수","cnt",s,"c")}${th("건당금액","perSub",s)}${th("대표사 건수","mc",s,"c")}${th("전년 동기","prev25",s,"sep")}${th("2개년 합","two",s)}${th("2개년 순위","twoRank",s,"c")}</tr></thead>
-  <tbody>${rows.map(r => `<tr data-k="${esc(r.k)}" data-g="s" class="${r.total ? "" : "zero"} ${r.changed ? "chg" : ""}">
+  <tbody><tr class="sum">${tot}</tr>${rows.map(r => `<tr data-k="${esc(r.k)}" data-g="s" class="${r.total ? "" : "zero"} ${r.changed ? "chg" : ""}">
     <td class="c">${r.rank}${mv(r.rank, r.prevRank, r.isNew)}</td><td class="name" title="${esc(r.full)}">${esc(r.name)}</td>
     <td><b>${fmt(r.total)}</b>${dAmt(r)}</td><td class="c">${r.cnt}${dCnt(r)}</td><td>${fmt(r.perSub)}</td><td class="c">${r.mc}</td>
     <td class="sep">${fmt(r.prev25)}</td><td>${fmt(r.two)}</td><td class="c">${r.twoRank}${mv(r.twoRank, r.prevTwoRank, r.isNew)}</td></tr>`).join("")
     || `<tr><td colspan="9" class="empty">분담업체가 없습니다.</td></tr>`}</tbody>
-  <tfoot><tr><td></td><td class="l">합계</td><td>${fmt(sum("total"))}</td><td></td><td></td><td></td><td class="sep">${fmt(sum("prev25"))}</td><td>${fmt(sum("two"))}</td><td></td></tr></tfoot>`;
+  <tfoot><tr>${tot}</tr></tfoot>`;
   $("#sortInfo2").innerHTML = sortInfo(sortShare, {k:"rank", d:1});
   return all;
 }
@@ -328,18 +336,35 @@ function listRows(){
   }).filter(x => !q || x.n.nm.includes(q) || (x.lead + x.subs + x.share).includes(q))
     .sort((a,b) => String(b.n.date).localeCompare(String(a.n.date)));
 }
+function renderPre(){
+  const ns = D.notices.filter(n => n.pre).sort((a,b) => String(b.date).localeCompare(String(a.date)));
+  const pct = v => (v * 100).toFixed(1) + "%";
+  const FL = ["건설", "통신", "소방"];
+  const who = (n, f) => D.rows.filter(r => r.no === n.no && r.f === f)
+    .map(r => `${esc(D.firms[r.k] ? D.firms[r.k].n : "")}${r.lead ? "(대표)" : ""} ${r.sh === "" ? "" : esc(r.sh) + "%"}`).join(", ");
+  const amt = ns.reduce((a,n) => a + n.amt, 0);
+  const tot = `<td class="l">합계 ${ns.length}건</td><td></td><td></td><td>${fmt(amt)}</td><td></td><td></td><td></td><td></td>`;
+  $("#preCnt").textContent = ns.length ? `(${ns.length})` : "";
+  $("#tblPre").innerHTML = `<thead><tr><th class="l">사업명</th><th class="c">낙찰일</th><th class="l">낙찰 대표사</th><th>낙찰금액</th><th>건설 비율</th><th>통신 비율</th><th>소방 비율</th><th class="l">확인된 참여사 (분야 안 지분)</th></tr></thead>
+  <tbody>${ns.length ? `<tr class="sum">${tot}</tr>` : ""}${ns.map(n => `<tr><td class="w">${esc(n.nm)}</td><td class="c">${esc(n.date)}</td><td class="l">${esc(n.lead || "")}</td><td>${fmt(n.amt)}</td>
+    ${n.r.map(v => `<td>${pct(v)}</td>`).join("")}
+    <td class="w">${FL.map(f => { const w = who(n, f); return w ? `${f}: ${w}` : ""; }).filter(Boolean).join(" · ")}</td></tr>`).join("")
+    || `<tr><td colspan="8" class="empty">개찰 후 계약 전인 사업이 없습니다.</td></tr>`}</tbody>
+  ${ns.length ? `<tfoot><tr>${tot}</tr></tfoot>` : ""}`;
+}
 function renderList(){
   const rows = listRows();
   const inc = rows.filter(x => !EXC.has(x.n.no));
+  const tot = `<td></td><td></td><td></td><td class="l">표시 ${rows.length}건 · 집계 포함 ${inc.length}건</td><td>${fmt(inc.reduce((a,x) => a + x.n.amt, 0))}</td><td colspan="4"></td>`;
   $("#tblList").innerHTML = `<thead><tr><th class="c">집계</th><th class="c">계약일</th><th class="c">구분</th><th class="l">사업명</th><th>총계약금액</th><th class="l">주간(대표사)</th><th class="l">부간</th><th class="l">분담이행</th><th class="c">검산</th></tr></thead>
-  <tbody>${rows.map(x => `<tr data-no="${esc(x.n.no)}" class="${EXC.has(x.n.no) ? "off" : ""}">
+  <tbody><tr class="sum">${tot}</tr>${rows.map(x => `<tr data-no="${esc(x.n.no)}" class="${EXC.has(x.n.no) ? "off" : ""}">
     <td class="chk"><input type="checkbox" data-ex="${esc(x.n.no)}" ${EXC.has(x.n.no) ? "" : "checked"} aria-label="${esc(x.n.nm)} 집계 포함"></td>
     <td class="c">${esc(x.n.date)}${x.n.pre ? '<span class="pre">계약 전</span>' : ""}</td>
     <td class="c">${inR(x.n.date, FROM, TO) ? "기준" : (inR(x.n.date, cmpFrom(), cmpToEff()) ? "전년 동기" : "기간 밖")}</td>
     <td class="w">${esc(x.n.nm)}</td><td>${fmt(x.n.amt)}</td>
     <td class="l">${esc(x.lead)}</td><td class="w">${esc(x.subs)}</td><td class="l">${esc(x.share)}</td><td class="c">${x.n.chk === "OK" ? "OK" : esc(x.n.chk || "")}</td></tr>`).join("")
     || `<tr><td colspan="9" class="empty">사업이 없습니다.</td></tr>`}</tbody>
-  <tfoot><tr><td></td><td></td><td></td><td class="l">표시 ${rows.length}건 · 집계 포함 ${inc.length}건</td><td>${fmt(inc.reduce((a,x) => a + x.n.amt, 0))}</td><td colspan="4"></td></tr></tfoot>`;
+  <tfoot><tr>${tot}</tr></tfoot>`;
 }
 
 function render(){
@@ -353,14 +378,13 @@ function render(){
   $("#minInfo").textContent = D.minEok > 0 ? `추정가격 ${D.minEok}억 미만 사업 제외 · ` : "";
   $("#baseInfo").textContent = `자료 기준 ${D.asof} · 매일 아침 자동 갱신 · 조회 가능 기간 ${dot(D.dataFrom)} 이후`;
   $("#asof2").textContent = D.asof;
-  const main = renderMain(), share = renderShare(); renderList();
+  const main = renderMain(), share = renderShare(); renderList(); renderPre();
   const ny = D.notices.filter(n => inR(n.date, FROM, TO) && !EXC.has(n.no)), pre = ny.filter(n => n.pre).length;
   const top = sortRows(main, {k:"rank", d:1})[0];
   const chg = main.filter(r => r.changed).length + share.filter(r => r.changed).length;
   $("#kpis").innerHTML = [
     ["1위", top && top.total ? `${esc(top.name)} ${fmt(top.total)}` : "—"],
-    ["주간 금액 합계", fmt(main.reduce((a,r) => a + r.main, 0)) + "억"],
-    ["부간 금액 합계", fmt(main.reduce((a,r) => a + r.sub, 0)) + "억"],
+    ["전체 금액 (총계약금액 합계)", fmt(ny.reduce((a,n) => a + n.amt, 0)) + "억"],
     ["사업 수", `${ny.length}건` + (pre ? ` (계약 전 ${pre})` : "")],
     ["수주 업체 수", `${main.filter(r => r.total > 0).length} / ${main.length}`],
     [`${D.prevDate || "전일"} 대비 변동`, PREV ? chg + "개사" : "—"],
