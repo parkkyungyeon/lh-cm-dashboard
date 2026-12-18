@@ -145,7 +145,7 @@ td.chk input{width:16px;height:16px;cursor:pointer}
   <section id="tab-list" class="hidden">
     <div class="bar">
       <input id="q3" placeholder="사업명·업체 검색" style="width:220px">
-      <select id="listScope" aria-label="표시할 사업"><option value="range">기준 기간 사업 + 전년 동기 사업</option><option value="all">전체 사업</option><option value="excl">제외한 사업만</option></select>
+      <select id="listScope" aria-label="표시할 사업"><option value="range">2개년 사업 (전년 1월 1일 ~ 오늘)</option><option value="all">전체 사업</option><option value="excl">제외한 사업만</option></select>
       <button class="btn" id="inclAll">모두 포함</button>
       <span class="grow"></span>
       <button class="btn" data-copy="list">내역 복사</button>
@@ -160,7 +160,7 @@ td.chk input{width:16px;height:16px;cursor:pointer}
       <p><b>분야 비율</b>은 공고에 첨부된 기술인 배치계획표의 직접인건비(고급환산 인일수 × 분야별 고급 일임금)로 건설엔지니어링·정보통신·소방을 나눈 값입니다.</p>
       <p><b>공종 지분율</b>과 대표사(주간)·구성원(부간) 구분은 나라장터 계약현황의 계약업체 정보입니다. 장기계속계약은 총계약금액 기준이며 금액은 VAT 포함입니다.</p>
       <p><b>공동이행·분담이행</b>: 대표사와 같은 면허(대표사가 참여한 공종)로 함께 수행한 업체는 공동이행으로 보고 종합 순위에 넣습니다. 예를 들어 대표사가 건설엔지니어링과 정보통신을 함께 맡으면 구성원의 정보통신 몫도 공동이행입니다. 대표사가 맡지 않은 면허 분야를 따로 책임진 업체는 분담이행으로 보고 분담업체에 넣습니다.</p>
-      <p><b>기준 기간</b>은 계약일 기준이며 화면 위에서 고를 수 있습니다. <b>전년 동기</b>는 기준 기간을 1년 앞당긴 기간이고, <b>2개년 합</b> = 기준 기간 + 전년 동기입니다. 사업별 내역에서 체크를 해제한 사업은 모든 집계에서 빠집니다.</p>
+      <p><b>기준 기간</b>은 계약일 기준이며 화면 위에서 고를 수 있습니다. <b>2개년</b>은 기준 기간이 끝나는 해의 전년 1월 1일부터 기준 기간 끝까지입니다(예: 2025.01.01 ~ 오늘). <b>전년</b> 열은 그 전년도 한 해(1월 1일 ~ 12월 31일) 금액이고, <b>2개년 합</b>·<b>2개년 순위</b>는 2개년 전체 기간으로 계산합니다. 사업별 내역에서 체크를 해제한 사업은 모든 집계에서 빠집니다.</p>
       <p>계약일 기준입니다. 개찰 후 아직 계약하지 않은 사업은 낙찰일 기준으로 넣고(최종 낙찰자 등록 전이면 개찰일과 개찰 1순위 업체 기준), 낙찰금액 중 낙찰 대표사를 건설 분야 <span class="lp"></span>%로 가정했습니다(표에 <span class="pre">계약 전</span> 표시). 계약이 체결되면 확정 지분으로 자동으로 바뀝니다.</p>
       <p><b>대상 사업</b>: 조달청 나라장터에 공고된 LH 건설사업관리용역 중 추정가격(부가세 제외) 50억원 이상인 사업만 집계합니다.</p>
       <p><b>검산</b>: 사업마다 분야 비율 합계 100%, 분야별 업체 지분 합계 100%, 업체 배분액 합계 = 총계약금액을 확인합니다.</p>
@@ -213,9 +213,10 @@ const store = () => { try { localStorage.setItem(LS_KEY, JSON.stringify({from:FR
 const inR = (d, f, t) => d && d >= f && d <= t;
 // 집계에서 빠지는 사업: 직접 제외한 사업 + (체크 시) 계약 전 사업
 const isOff = (no) => EXC.has(no) || (NOPRE && !!(N[no] && N[no].pre));
-const cmpFrom = () => shiftY(FROM, -1), cmpTo = () => shiftY(TO, -1);
-// 기준 기간과 전년 동기가 겹치면(1년 넘게 고른 경우) 전년 동기는 기준 기간 시작 전날까지만
-const cmpToEff = () => { const t = cmpTo(); return t >= FROM ? new Date(new Date(FROM).getTime() - 864e5).toISOString().slice(0,10) : t; };
+// 2개년 = 기준 기간 끝 해의 전년 1월 1일 ~ 기준 기간 끝 (예: 2025.01.01 ~ 오늘). 전년 열 = 그 전년도 한 해
+const PY = () => +TO.slice(0,4) - 1;
+const cmpFrom = () => `${PY()}-01-01`, cmpToEff = () => `${PY()}-12-31`, twoTo = () => TO;
+const pyLbl = () => `${PY()}년`;
 
 let sortMain = {k:"rank", d:1}, sortShare = {k:"rank", d:1};
 
@@ -242,21 +243,23 @@ function compRank(list, key){
   s.forEach((f,i) => { if (f[key] !== pv){ pr = i + 1; pv = f[key]; } rk.set(f.k, pr); }); return rk;
 }
 function derive(grp){
-  const cf = cmpFrom(), ct = cmpToEff();
-  const now = agg(CUR, CUR_D, grp, FROM, TO), cmp = cf <= ct ? agg(CUR, CUR_D, grp, cf, ct) : new Map();
-  const pNow = PREV ? agg(PREV, PREV_D, grp, FROM, TO) : null, pCmp = PREV && cf <= ct ? agg(PREV, PREV_D, grp, cf, ct) : new Map();
-  const keys = new Set([...now.keys(), ...cmp.keys()]);
+  const cf = cmpFrom(), ct = cmpToEff(), tt = twoTo();
+  const now = agg(CUR, CUR_D, grp, FROM, TO), cmp = agg(CUR, CUR_D, grp, cf, ct), two = agg(CUR, CUR_D, grp, cf, tt);
+  const pNow = PREV ? agg(PREV, PREV_D, grp, FROM, TO) : null, pCmp = PREV ? agg(PREV, PREV_D, grp, cf, ct) : new Map(), pTwo = PREV ? agg(PREV, PREV_D, grp, cf, tt) : new Map();
+  const tsum = (m, k) => { const x = m.get(k); return r2(x ? x.main + x.sub : 0); };
+  const keys = new Set([...now.keys(), ...cmp.keys(), ...two.keys()]);
   const rows = [...keys].filter(k => D.firms[k]).map(k => {
     const a = now.get(k) || emptyAgg(), b = cmp.get(k);
     const total = r2(a.main + a.sub), prev25 = r2(b ? b.main + b.sub : 0);
-    let prevTotal = total, prevCnt = a.all.size, prevPrev = prev25, isNew = false;
+    const twoAmt = tsum(two, k);
+    let prevTotal = total, prevCnt = a.all.size, prevTwoAmt = twoAmt, isNew = false;
     if (pNow){
       const p0 = pNow.get(k), p1 = pCmp.get(k);
-      prevTotal = r2(p0 ? p0.main + p0.sub : 0); prevCnt = p0 ? p0.all.size : 0; prevPrev = r2(p1 ? p1.main + p1.sub : 0);
-      isNew = !p0 && !p1;
+      prevTotal = r2(p0 ? p0.main + p0.sub : 0); prevCnt = p0 ? p0.all.size : 0; prevTwoAmt = tsum(pTwo, k);
+      isNew = !p0 && !p1 && !pTwo.get(k);
     }
     return {k, name: D.firms[k].n, full: D.firms[k].full, main: r2(a.main), sub: r2(a.sub), mc: a.mc.size, sc: a.sc.size,
-      cnt: a.all.size, total, pre: r2(a.pre), prev25, two: r2(total + prev25), prevTotal, prevTwo: r2(prevTotal + prevPrev),
+      cnt: a.all.size, total, pre: r2(a.pre), prev25, two: twoAmt, prevTotal, prevTwo: prevTwoAmt,
       added: r2(total - prevTotal), addedCnt: a.all.size - prevCnt, isNew, perSub: a.all.size ? r2(total / a.all.size) : 0};
   });
   const old = rows.filter(r => !r.isNew);
@@ -287,11 +290,11 @@ function sortRows(list, s){
     return (x - y) * s.d;
   });
 }
-const LBL = {rank:"순위",name:"업체명",total:"수주금액",main:"주간금액",sub:"부간금액",cnt:"전체",mc:"주간건수",sc:"부간건수",prev25:"전년 동기",two:"2개년 합",twoRank:"2개년 순위",perSub:"건당금액"};
+const LBL = {rank:"순위",name:"업체명",total:"수주금액",main:"주간금액",sub:"부간금액",cnt:"전체",mc:"주간건수",sc:"부간건수",prev25:"전년",two:"2개년 합",twoRank:"2개년 순위",perSub:"건당금액"};
 const sortInfo = (st, def) => (st.k === def.k && st.d === def.d) ? "제목을 누르면 정렬됩니다"
   : `정렬: ${LBL[st.k]} ${st.d > 0 ? "오름차순 ▲" : "내림차순 ▼"} · <a href="#" data-reset="1">기본순</a>`;
 const rangeTxt = (f, t) => `${dot(f)} ~ ${dot(t)}`;
-const grpHead = (n1, n2) => `<tr class="g"><th></th><th></th><th class="grp" colspan="${n1}">기준 기간 ${rangeTxt(FROM, TO)}</th><th class="grp sep" colspan="${n2}">2개년 (전년 동기 포함)</th></tr>`;
+const grpHead = (n1, n2) => `<tr class="g"><th></th><th></th><th class="grp" colspan="${n1}">기준 기간 ${rangeTxt(FROM, TO)}</th><th class="grp sep" colspan="${n2}">2개년 ${rangeTxt(cmpFrom(), twoTo())}</th></tr>`;
 
 function renderMain(){
   const all = derive("m"), s = sortMain;
@@ -300,7 +303,7 @@ function renderMain(){
   const sum = k => all.reduce((a,r) => a + r[k], 0);
   const tot = `<td></td><td class="l">합계</td><td>${fmt(sum("total"))}</td><td>${fmt(sum("main"))}</td><td>${fmt(sum("sub"))}</td><td class="c"></td><td class="c">${sum("mc")}</td><td class="c">${sum("sc")}</td><td class="sep">${fmt(sum("prev25"))}</td><td>${fmt(sum("two"))}</td><td></td>`;
   $("#tblMain").innerHTML = `<thead>${grpHead(6, 3)}
-  <tr>${th("순위","rank",s,"c")}${th("업체명","name",s,"l")}${th("수주금액","total",s)}${th("주간금액","main",s)}${th("부간금액","sub",s)}${th("전체","cnt",s,"c")}${th("주간건수","mc",s,"c")}${th("부간건수","sc",s,"c")}${th("전년 동기","prev25",s,"sep")}${th("2개년 합","two",s)}${th("2개년 순위","twoRank",s,"c")}</tr></thead>
+  <tr>${th("순위","rank",s,"c")}${th("업체명","name",s,"l")}${th("수주금액","total",s)}${th("주간금액","main",s)}${th("부간금액","sub",s)}${th("전체","cnt",s,"c")}${th("주간건수","mc",s,"c")}${th("부간건수","sc",s,"c")}${th(pyLbl(),"prev25",s,"sep")}${th("2개년 합","two",s)}${th("2개년 순위","twoRank",s,"c")}</tr></thead>
   <tbody><tr class="sum">${tot}</tr>${rows.map(r => `<tr data-k="${esc(r.k)}" data-g="m" class="${r.total ? "" : "zero"} ${r.changed ? "chg" : ""}">
     <td class="c">${r.rank}${mv(r.rank, r.prevRank, r.isNew)}</td>
     <td class="name" title="${esc(r.full)}">${esc(r.name)}${r.pre ? '<span class="pre">계약 전 포함</span>' : ""}</td>
@@ -318,7 +321,7 @@ function renderShare(){
   const sum = k => all.reduce((a,r) => a + r[k], 0);
   const tot = `<td></td><td class="l">합계</td><td>${fmt(sum("total"))}</td><td></td><td></td><td></td><td class="sep">${fmt(sum("prev25"))}</td><td>${fmt(sum("two"))}</td><td></td>`;
   $("#tblShare").innerHTML = `<thead>${grpHead(4, 3)}
-  <tr>${th("순위","rank",s,"c")}${th("업체명","name",s,"l")}${th("수주금액","total",s)}${th("건수","cnt",s,"c")}${th("건당금액","perSub",s)}${th("대표사 건수","mc",s,"c")}${th("전년 동기","prev25",s,"sep")}${th("2개년 합","two",s)}${th("2개년 순위","twoRank",s,"c")}</tr></thead>
+  <tr>${th("순위","rank",s,"c")}${th("업체명","name",s,"l")}${th("수주금액","total",s)}${th("건수","cnt",s,"c")}${th("건당금액","perSub",s)}${th("대표사 건수","mc",s,"c")}${th(pyLbl(),"prev25",s,"sep")}${th("2개년 합","two",s)}${th("2개년 순위","twoRank",s,"c")}</tr></thead>
   <tbody><tr class="sum">${tot}</tr>${rows.map(r => `<tr data-k="${esc(r.k)}" data-g="s" class="${r.total ? "" : "zero"} ${r.changed ? "chg" : ""}">
     <td class="c">${r.rank}${mv(r.rank, r.prevRank, r.isNew)}</td><td class="name" title="${esc(r.full)}">${esc(r.name)}</td>
     <td><b>${fmt(r.total)}</b>${dAmt(r)}</td><td class="c">${r.cnt}${dCnt(r)}</td><td>${fmt(r.perSub)}</td><td class="c">${r.mc}</td>
@@ -330,7 +333,7 @@ function renderShare(){
 }
 function listRows(){
   const sc = $("#listScope").value, q = $("#q3").value.trim(), cf = cmpFrom(), ct = cmpToEff();
-  return D.notices.filter(n => sc === "all" || (sc === "excl" ? EXC.has(n.no) : (inR(n.date, FROM, TO) || inR(n.date, cf, ct)))).map(n => {
+  return D.notices.filter(n => sc === "all" || (sc === "excl" ? EXC.has(n.no) : (inR(n.date, FROM, TO) || inR(n.date, cf, twoTo())))).map(n => {
     const mem = D.rows.filter(r => r.no === n.no);
     const nm = r => D.firms[r.k] ? D.firms[r.k].n : "";
     const lead = [...new Set(mem.filter(r => r.lead && r.g === "m").map(nm))];
@@ -366,7 +369,7 @@ function renderList(){
   <tbody><tr class="sum">${tot}</tr>${rows.map(x => `<tr data-no="${esc(x.n.no)}" class="${isOff(x.n.no) ? "off" : ""}">
     <td class="chk"><input type="checkbox" data-ex="${esc(x.n.no)}" ${EXC.has(x.n.no) ? "" : "checked"} aria-label="${esc(x.n.nm)} 집계 포함"></td>
     <td class="c">${esc(x.n.date)}${x.n.pre ? '<span class="pre">계약 전</span>' : ""}</td>
-    <td class="c">${inR(x.n.date, FROM, TO) ? "기준" : (inR(x.n.date, cmpFrom(), cmpToEff()) ? "전년 동기" : "기간 밖")}</td>
+    <td class="c">${inR(x.n.date, FROM, TO) ? "기준" : (inR(x.n.date, cmpFrom(), cmpToEff()) ? pyLbl() : (inR(x.n.date, cmpFrom(), twoTo()) ? "2개년" : "기간 밖"))}</td>
     <td class="w">${esc(x.n.nm)}</td><td>${fmt(x.n.amt)}</td>
     <td class="l">${esc(x.lead)}</td><td class="w">${esc(x.subs)}</td><td class="l">${esc(x.share)}</td><td class="c">${x.n.chk === "OK" ? "OK" : esc(x.n.chk || "")}</td></tr>`).join("")
     || `<tr><td colspan="9" class="empty">사업이 없습니다.</td></tr>`}</tbody>
@@ -377,7 +380,7 @@ function render(){
   $("#from").value = FROM; $("#to").value = TO; $("#preset").value = PRESET;
   const cf = cmpFrom(), ct = cmpToEff();
   $("#titleRange").textContent = rangeTxt(FROM, TO);
-  $("#cmpInfo").textContent = cf <= ct ? `전년 동기 ${rangeTxt(cf, ct)}` : "전년 동기 없음 (기준 기간이 2년 이상)";
+  $("#cmpInfo").textContent = `2개년 ${rangeTxt(cmpFrom(), twoTo())}`;
   const ex = $("#exclInfo"); ex.classList.toggle("hidden", !EXC.size); ex.textContent = `제외한 사업 ${EXC.size}건 · 보기`;
   document.querySelectorAll(".prevDateTxt").forEach(e => e.textContent = D.prevDate || "전일");
   document.querySelectorAll(".chgOnly").forEach(e => e.classList.toggle("hidden", !PREV)); // 비교할 이전 자료가 없으면 증감 표시를 숨김
@@ -451,9 +454,9 @@ function openFirm(k, g){
   const f = D.firms[k], cf = cmpFrom(), ct = cmpToEff();
   const list = D.rows.filter(r => r.k === k && r.g === g && !isOff(r.no) && (inR(N[r.no].date, FROM, TO) || inR(N[r.no].date, cf, ct)))
     .sort((a,b) => String(N[b.no].date).localeCompare(String(N[a.no].date)));
-  $("#mTitle").textContent = f.n; $("#mSub").textContent = `${f.full} · ${g === "m" ? "공동이행" : "분담이행"} · 기준 기간과 전년 동기`;
+  $("#mTitle").textContent = f.n; $("#mSub").textContent = `${f.full} · ${g === "m" ? "공동이행" : "분담이행"} · 2개년 ${rangeTxt(cmpFrom(), twoTo())}`;
   $("#tblFirm").innerHTML = `<thead><tr><th class="c">계약일</th><th class="c">기간</th><th class="l">사업명</th><th class="c">구분</th><th>공종 지분율</th><th>금액</th></tr></thead>
-  <tbody>${list.map(r => { const n = N[r.no]; return `<tr><td class="c">${esc(n.date)}${n.pre ? '<span class="pre">계약 전</span>' : ""}</td><td class="c">${inR(n.date, FROM, TO) ? "기준" : "전년 동기"}</td><td class="w">${esc(n.nm)}</td>
+  <tbody>${list.map(r => { const n = N[r.no]; return `<tr><td class="c">${esc(n.date)}${n.pre ? '<span class="pre">계약 전</span>' : ""}</td><td class="c">${inR(n.date, FROM, TO) ? "기준" : pyLbl()}</td><td class="w">${esc(n.nm)}</td>
     <td class="c"><span class="pill ${r.lead ? "main" : "sub"}">${r.g === "s" ? "분담" : (r.lead ? "주간" : "부간")} · ${esc(r.f)}</span></td><td>${r.sh === "" ? "" : esc(r.sh) + "%"}</td><td>${fmt(r.amt)}</td></tr>`; }).join("")
     || `<tr><td colspan="6" class="empty">내역이 없습니다.</td></tr>`}</tbody>
   <tfoot><tr><td></td><td></td><td class="l">합계 ${list.length}건</td><td></td><td></td><td>${fmt(list.reduce((a,r) => a + r.amt, 0))}</td></tr></tfoot>`;
@@ -465,9 +468,9 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") $("#modalBg"
 
 document.querySelectorAll("[data-copy]").forEach(b => b.onclick = async () => {
   const w = b.dataset.copy, rt = rangeTxt(FROM, TO); let rows;
-  if (w === "main") rows = [["순위","업체명",`수주금액(${rt})`,"주간금액","부간금액","전체","주간건수","부간건수","전년 동기","2개년 합","2개년 순위"],
+  if (w === "main") rows = [["순위","업체명",`수주금액(${rt})`,"주간금액","부간금액","전체","주간건수","부간건수","전년","2개년 합","2개년 순위"],
     ...sortRows(derive("m"), {k:"rank",d:1}).map(r => [r.rank,r.name,r.total,r.main,r.sub,r.cnt,r.mc,r.sc,r.prev25,r.two,r.twoRank])];
-  else if (w === "share") rows = [["순위","업체명",`수주금액(${rt})`,"건수","대표사 건수","전년 동기","2개년 합","2개년 순위"],
+  else if (w === "share") rows = [["순위","업체명",`수주금액(${rt})`,"건수","대표사 건수","전년","2개년 합","2개년 순위"],
     ...sortRows(derive("s"), {k:"rank",d:1}).map(r => [r.rank,r.name,r.total,r.cnt,r.mc,r.prev25,r.two,r.twoRank])];
   else rows = [["집계","계약일","사업명","총계약금액","주간","부간","분담이행"], ...listRows().map(x => [EXC.has(x.n.no) ? "제외" : "포함", x.n.date + (x.n.pre ? " (계약 전)" : ""), x.n.nm, r2(x.n.amt), x.lead, x.subs, x.share])];
   const tsv = rows.map(r => r.map(c => String(c ?? "").replace(/[\t\n]/g, " ")).join("\t")).join("\n");
