@@ -115,6 +115,7 @@ td.chk input{width:16px;height:16px;cursor:pointer}
     <div class="bar">
       <input id="q" placeholder="업체명 검색" style="width:180px">
       <label class="hint"><input type="checkbox" id="hideZero"> 기준 기간 수주 0 업체 숨기기</label>
+      <label class="hint"><input type="checkbox" id="noPre"> 계약 전 사업 제외</label>
       <label class="hint chgOnly"><input type="checkbox" id="onlyChg"> 변동 업체만</label>
       <span class="sorthint" id="sortInfo"></span>
       <span class="grow"></span>
@@ -206,9 +207,12 @@ PRESETS.push({id:"custom", label:"직접 선택"});
 const LS_KEY = "lhcm.view.v1", EX_KEY = "lhcm.excluded.v1";
 const saved = (() => { try { return JSON.parse(localStorage.getItem(LS_KEY) || "{}"); } catch { return {}; } })();
 let FROM = saved.from || `${NOW_Y}-01-01`, TO = saved.to || TODAY, PRESET = saved.preset || `y${NOW_Y}`;
+let NOPRE = !!saved.noPre; // 계약 전(개찰 후 미계약) 사업을 집계에서 일괄 제외
 let EXC = new Set((() => { try { return JSON.parse(localStorage.getItem(EX_KEY) || "[]"); } catch { return []; } })());
-const store = () => { try { localStorage.setItem(LS_KEY, JSON.stringify({from:FROM, to:TO, preset:PRESET})); localStorage.setItem(EX_KEY, JSON.stringify([...EXC])); } catch {} };
+const store = () => { try { localStorage.setItem(LS_KEY, JSON.stringify({from:FROM, to:TO, preset:PRESET, noPre:NOPRE})); localStorage.setItem(EX_KEY, JSON.stringify([...EXC])); } catch {} };
 const inR = (d, f, t) => d && d >= f && d <= t;
+// 집계에서 빠지는 사업: 직접 제외한 사업 + (체크 시) 계약 전 사업
+const isOff = (no) => EXC.has(no) || (NOPRE && !!(N[no] && N[no].pre));
 const cmpFrom = () => shiftY(FROM, -1), cmpTo = () => shiftY(TO, -1);
 // 기준 기간과 전년 동기가 겹치면(1년 넘게 고른 경우) 전년 동기는 기준 기간 시작 전날까지만
 const cmpToEff = () => { const t = cmpTo(); return t >= FROM ? new Date(new Date(FROM).getTime() - 864e5).toISOString().slice(0,10) : t; };
@@ -220,7 +224,7 @@ const emptyAgg = () => ({main:0, sub:0, mc:new Set(), sc:new Set(), pre:0, all:n
 function agg(rows, dates, grp, f, t){
   const m = new Map();
   for (const [no, k, fld, lead, amt] of rows){
-    if (EXC.has(no) || !inR(dates[no], f, t)) continue;
+    if (isOff(no) || !inR(dates[no], f, t)) continue;
     const g = fld === "m" || fld === "s" ? fld : (fld === "건설" ? "m" : "s"); // 예전 스냅샷은 분야로 저장됨
     if (g !== grp) continue;
     const x = m.get(k) || emptyAgg();
@@ -356,10 +360,10 @@ function renderPre(){
 }
 function renderList(){
   const rows = listRows();
-  const inc = rows.filter(x => !EXC.has(x.n.no));
+  const inc = rows.filter(x => !isOff(x.n.no));
   const tot = `<td></td><td></td><td></td><td class="l">표시 ${rows.length}건 · 집계 포함 ${inc.length}건</td><td>${fmt(inc.reduce((a,x) => a + x.n.amt, 0))}</td><td colspan="4"></td>`;
   $("#tblList").innerHTML = `<thead><tr><th class="c">집계</th><th class="c">계약일</th><th class="c">구분</th><th class="l">사업명</th><th>총계약금액</th><th class="l">주간(대표사)</th><th class="l">부간</th><th class="l">분담이행</th><th class="c">검산</th></tr></thead>
-  <tbody><tr class="sum">${tot}</tr>${rows.map(x => `<tr data-no="${esc(x.n.no)}" class="${EXC.has(x.n.no) ? "off" : ""}">
+  <tbody><tr class="sum">${tot}</tr>${rows.map(x => `<tr data-no="${esc(x.n.no)}" class="${isOff(x.n.no) ? "off" : ""}">
     <td class="chk"><input type="checkbox" data-ex="${esc(x.n.no)}" ${EXC.has(x.n.no) ? "" : "checked"} aria-label="${esc(x.n.nm)} 집계 포함"></td>
     <td class="c">${esc(x.n.date)}${x.n.pre ? '<span class="pre">계약 전</span>' : ""}</td>
     <td class="c">${inR(x.n.date, FROM, TO) ? "기준" : (inR(x.n.date, cmpFrom(), cmpToEff()) ? "전년 동기" : "기간 밖")}</td>
@@ -383,7 +387,7 @@ function render(){
   $("#baseInfo").textContent = `자료 기준 ${D.asof} · 매일 아침 자동 갱신 · 조회 가능 기간 ${dot(D.dataFrom)} 이후`;
   $("#asof2").textContent = D.asof;
   const main = renderMain(), share = renderShare(); renderList(); renderPre();
-  const ny = D.notices.filter(n => inR(n.date, FROM, TO) && !EXC.has(n.no)), pre = ny.filter(n => n.pre).length;
+  const ny = D.notices.filter(n => inR(n.date, FROM, TO) && !isOff(n.no)), pre = ny.filter(n => n.pre).length;
   const top = sortRows(main, {k:"rank", d:1})[0];
   const chg = main.filter(r => r.changed).length + share.filter(r => r.changed).length;
   $("#kpis").innerHTML = [
@@ -419,6 +423,8 @@ function showTab(t){
 $("#exclInfo").onclick = () => { $("#listScope").value = "excl"; showTab("list"); render(); };
 $("#inclAll").onclick = () => { if (!EXC.size) return toast("제외한 사업이 없습니다."); EXC.clear(); toast("모든 사업을 다시 포함했습니다."); render(); };
 ["#q","#q2","#q3","#hideZero","#onlyChg","#listScope"].forEach(s => $(s).addEventListener("input", render));
+$("#noPre").checked = NOPRE;
+$("#noPre").addEventListener("input", () => { NOPRE = $("#noPre").checked; render(); });
 $("#tblList").addEventListener("change", e => {
   const c = e.target.closest("[data-ex]"); if (!c) return;
   if (c.checked) EXC.delete(c.dataset.ex); else EXC.add(c.dataset.ex);
@@ -439,7 +445,7 @@ document.addEventListener("click", e => {
 });
 function openFirm(k, g){
   const f = D.firms[k], cf = cmpFrom(), ct = cmpToEff();
-  const list = D.rows.filter(r => r.k === k && r.g === g &&!EXC.has(r.no) && (inR(N[r.no].date, FROM, TO) || inR(N[r.no].date, cf, ct)))
+  const list = D.rows.filter(r => r.k === k && r.g === g && !isOff(r.no) && (inR(N[r.no].date, FROM, TO) || inR(N[r.no].date, cf, ct)))
     .sort((a,b) => String(N[b.no].date).localeCompare(String(N[a.no].date)));
   $("#mTitle").textContent = f.n; $("#mSub").textContent = `${f.full} · ${g === "m" ? "공동이행" : "분담이행"} · 기준 기간과 전년 동기`;
   $("#tblFirm").innerHTML = `<thead><tr><th class="c">계약일</th><th class="c">기간</th><th class="l">사업명</th><th class="c">구분</th><th>공종 지분율</th><th>금액</th></tr></thead>
