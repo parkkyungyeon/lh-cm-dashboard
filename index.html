@@ -415,6 +415,8 @@ function onDate(){
 }
 $("#from").addEventListener("change", onDate); $("#to").addEventListener("change", onDate);
 if (!PRESETS.some(p => p.id === PRESET)) PRESET = "custom";
+// 저장된 빠른 선택(예: 2026년 오늘까지)은 열 때마다 오늘 기준으로 다시 계산 (예전 날짜가 남지 않게)
+{ const p0 = PRESETS.find(p => p.id === PRESET); if (p0 && p0.from){ FROM = p0.from; TO = p0.to; } }
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => showTab(b.dataset.tab));
 function showTab(t){
   document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x.dataset.tab === t));
