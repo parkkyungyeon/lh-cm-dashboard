@@ -80,6 +80,7 @@ tr.off td:first-child{text-decoration:none}
 td.chk{text-align:center;width:44px}
 td.chk input{width:16px;height:16px;cursor:pointer}
 @media (max-width:640px){th,td{padding:6px 8px}h1{font-size:17px}.kpi{min-width:0;flex:1 1 40%}header,main{padding-left:12px;padding-right:12px}}
+.nlink{color:inherit;text-decoration:none;border-bottom:1px dashed var(--muted,#999);cursor:pointer} .nlink:hover{color:var(--accent);border-bottom-color:var(--accent)}
 </style>
 </head>
 <body>
@@ -370,7 +371,7 @@ function renderList(){
     <td class="chk"><input type="checkbox" data-ex="${esc(x.n.no)}" ${EXC.has(x.n.no) ? "" : "checked"} aria-label="${esc(x.n.nm)} 집계 포함"></td>
     <td class="c">${esc(x.n.date)}${x.n.pre ? '<span class="pre">계약 전</span>' : ""}</td>
     <td class="c">${inR(x.n.date, FROM, TO) ? "기준" : (inR(x.n.date, cmpFrom(), cmpToEff()) ? pyLbl() : (inR(x.n.date, cmpFrom(), twoTo()) ? "2개년" : "기간 밖"))}</td>
-    <td class="w">${esc(x.n.nm)}</td><td>${fmt(x.n.amt)}</td>
+    <td class="w"><a href="#" class="nlink" data-open="${esc(x.n.no)}" title="계약 정보 보기">${esc(x.n.nm)}</a></td><td>${fmt(x.n.amt)}</td>
     <td class="l">${esc(x.lead)}</td><td class="w">${esc(x.subs)}</td><td class="l">${esc(x.share)}</td><td class="c">${x.n.chk === "OK" ? "OK" : esc(x.n.chk || "")}</td></tr>`).join("")
     || `<tr><td colspan="9" class="empty">사업이 없습니다.</td></tr>`}</tbody>
   <tfoot><tr>${tot}</tr></tfoot>`;
@@ -448,8 +449,28 @@ function wire(){
 document.addEventListener("click", e => {
   const a = e.target.closest("[data-reset]");
   if (a){ e.preventDefault(); if (a.closest("#sortInfo")) sortMain = {k:"rank", d:1}; else sortShare = {k:"rank", d:1}; render(); return; }
+  const op = e.target.closest("[data-open]");
+  if (op){ e.preventDefault(); openNotice(op.dataset.open); return; }
   const tr = e.target.closest("tbody tr[data-k]"); if (tr && !e.target.closest(".sortbtn")) openFirm(tr.dataset.k, tr.dataset.g);
 });
+// 사업 계약 정보: 업체·분야·이행·지분율·배분액
+function openNotice(no){
+  const n = N[no]; if (!n) return;
+  const FO = ["건설","통신","소방"], FN = {건설:"건설엔지니어링", 통신:"정보통신", 소방:"소방"};
+  const list = D.rows.filter(r => r.no === no)
+    .sort((a,b) => FO.indexOf(a.f) - FO.indexOf(b.f) || (b.lead - a.lead) || (parseFloat(b.sh)||0) - (parseFloat(a.sh)||0));
+  const ratio = FO.map((f,i) => `${FN[f]} ${(100 * (n.r && n.r[i] || 0)).toFixed(1)}% (${fmt((n.r && n.r[i] || 0) * n.amt)}억)`).join(" · ");
+  const sum = list.reduce((a,r) => a + r.amt, 0);
+  $("#mTitle").textContent = n.nm;
+  $("#mSub").innerHTML = `${n.pre ? '<span class="pre">계약 전</span> 낙찰(개찰)일' : "계약일"} ${esc(n.date)} · ${n.pre ? "낙찰금액" : "총계약금액"} ${fmt(n.amt)}억 · 공고번호 ${esc(no)}<br>분야 비율(배치계획표 직접인건비): ${ratio}`;
+  $("#tblFirm").innerHTML = `<thead><tr><th class="c">분야</th><th class="c">구분</th><th class="l">업체</th><th class="l">회사명</th><th>분야 안 지분율</th><th>배분액(억)</th></tr></thead>
+  <tbody>${list.map(r => { const f = D.firms[r.k] || {n:"", full:""}; return `<tr><td class="c">${esc(FN[r.f] || r.f)}</td>
+    <td class="c"><span class="pill ${r.lead ? "main" : "sub"}">${r.g === "s" ? "분담이행" : (r.lead ? "대표사" : "공동이행")}</span></td>
+    <td class="l">${esc(f.n)}</td><td class="l">${esc(f.full)}</td><td>${r.sh === "" ? "" : esc(r.sh) + "%"}</td><td>${fmt(r.amt)}</td></tr>`; }).join("")
+    || `<tr><td colspan="6" class="empty">업체 정보가 없습니다.</td></tr>`}</tbody>
+  <tfoot><tr><td></td><td></td><td class="l">${list.length}건</td><td class="l">검산 ${n.chk === "OK" ? "OK (배분 합계 = 총계약금액)" : esc(n.chk || "")}</td><td></td><td>${fmt(sum)}</td></tr></tfoot>`;
+  $("#modalBg").classList.add("on");
+}
 function openFirm(k, g){
   const f = D.firms[k], cf = cmpFrom(), ct = cmpToEff();
   const list = D.rows.filter(r => r.k === k && r.g === g && !isOff(r.no) && (inR(N[r.no].date, FROM, TO) || inR(N[r.no].date, cf, ct)))
