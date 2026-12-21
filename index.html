@@ -353,7 +353,7 @@ function renderPre(){
   const ns = D.notices.filter(n => n.pre).sort((a,b) => String(b.date).localeCompare(String(a.date)));
   const pct = v => (v * 100).toFixed(1) + "%";
   const FL = ["건설", "통신", "소방"];
-  const who = (n, f) => D.rows.filter(r => r.no === n.no && r.f === f)
+  const who = (n, f) => D.rows.filter(r => r.no === n.no && r.f === f).sort((a, b) => (b.lead ? 1 : 0) - (a.lead ? 1 : 0) || (+b.sh || 0) - (+a.sh || 0))
     .map(r => `${esc(D.firms[r.k] ? D.firms[r.k].n : "")}${r.lead ? "(대표)" : ""} ${r.sh === "" ? "" : esc(r.sh) + "%"}`).join(", ");
   const amt = ns.reduce((a,n) => a + n.amt, 0);
   const tot = `<td class="l">합계 ${ns.length}건</td><td></td><td></td><td>${fmt(amt)}</td><td></td><td></td><td></td><td></td>`;
