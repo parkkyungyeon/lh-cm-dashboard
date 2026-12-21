@@ -366,10 +366,10 @@ function renderList(){
   const rows = listRows();
   const inc = rows.filter(x => !isOff(x.n.no));
   const tot = `<td></td><td></td><td></td><td class="l">표시 ${rows.length}건 · 집계 포함 ${inc.length}건</td><td>${fmt(inc.reduce((a,x) => a + x.n.amt, 0))}</td><td colspan="4"></td>`;
-  $("#tblList").innerHTML = `<thead><tr><th class="c">집계</th><th class="c">계약일</th><th class="c">구분</th><th class="l">사업명</th><th>총계약금액</th><th class="l">주간(대표사)</th><th class="l">부간</th><th class="l">분담이행</th><th class="c">검산</th></tr></thead>
+  $("#tblList").innerHTML = `<thead><tr><th class="c">집계</th><th class="c">계약(개찰)일</th><th class="c">구분</th><th class="l">사업명</th><th>총계약금액</th><th class="l">주간(대표사)</th><th class="l">부간</th><th class="l">분담이행</th><th class="c">검산</th></tr></thead>
   <tbody><tr class="sum">${tot}</tr>${rows.map(x => `<tr data-no="${esc(x.n.no)}" class="${isOff(x.n.no) ? "off" : ""}">
     <td class="chk"><input type="checkbox" data-ex="${esc(x.n.no)}" ${EXC.has(x.n.no) ? "" : "checked"} aria-label="${esc(x.n.nm)} 집계 포함"></td>
-    <td class="c">${esc(x.n.date)}${x.n.pre ? '<span class="pre">계약 전</span>' : ""}</td>
+    <td class="c">${esc(x.n.date)}${x.n.pre ? '<span class="pre">개찰 · 계약 전</span>' : ""}</td>
     <td class="c">${inR(x.n.date, FROM, TO) ? "기준" : (inR(x.n.date, cmpFrom(), cmpToEff()) ? pyLbl() : (inR(x.n.date, cmpFrom(), twoTo()) ? "2개년" : "기간 밖"))}</td>
     <td class="w"><a href="#" class="nlink" data-open="${esc(x.n.no)}" title="계약 정보 보기">${esc(x.n.nm)}</a></td><td>${fmt(x.n.amt)}</td>
     <td class="l">${esc(x.lead)}</td><td class="w">${esc(x.subs)}</td><td class="l">${esc(x.share)}</td><td class="c">${x.n.chk === "OK" ? "OK" : esc(x.n.chk || "")}</td></tr>`).join("")
@@ -493,7 +493,7 @@ document.querySelectorAll("[data-copy]").forEach(b => b.onclick = async () => {
     ...sortRows(derive("m"), {k:"rank",d:1}).map(r => [r.rank,r.name,r.total,r.main,r.sub,r.cnt,r.mc,r.sc,r.prev25,r.two,r.twoRank])];
   else if (w === "share") rows = [["순위","업체명",`수주금액(${rt})`,"건수","대표사 건수","전년","2개년 합","2개년 순위"],
     ...sortRows(derive("s"), {k:"rank",d:1}).map(r => [r.rank,r.name,r.total,r.cnt,r.mc,r.prev25,r.two,r.twoRank])];
-  else rows = [["집계","계약일","사업명","총계약금액","주간","부간","분담이행"], ...listRows().map(x => [EXC.has(x.n.no) ? "제외" : "포함", x.n.date + (x.n.pre ? " (계약 전)" : ""), x.n.nm, r2(x.n.amt), x.lead, x.subs, x.share])];
+  else rows = [["집계","계약(개찰)일","사업명","총계약금액","주간","부간","분담이행"], ...listRows().map(x => [EXC.has(x.n.no) ? "제외" : "포함", x.n.date + (x.n.pre ? " (개찰·계약 전)" : ""), x.n.nm, r2(x.n.amt), x.lead, x.subs, x.share])];
   const tsv = rows.map(r => r.map(c => String(c ?? "").replace(/[\t\n]/g, " ")).join("\t")).join("\n");
   try { await navigator.clipboard.writeText(tsv); toast("복사했습니다. 엑셀에 붙여넣으세요."); } catch { toast("복사가 차단되었습니다."); }
 });
