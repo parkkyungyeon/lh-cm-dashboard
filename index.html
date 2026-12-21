@@ -64,7 +64,10 @@ tfoot td,tr.sum td{font-weight:700;background:var(--head)}
 .modal-bg{position:fixed;inset:0;background:rgba(15,23,42,.35);display:none;align-items:center;justify-content:center;z-index:10;padding:16px}
 .modal-bg.on{display:flex}
 .modal{background:#fff;border-radius:12px;max-width:880px;width:100%;padding:20px;max-height:90vh;overflow:auto}
-.modal h3{margin:0 0 2px}
+.modal h3{margin:0 0 2px;padding-right:44px}
+.modal{position:relative}
+.mx{position:sticky;top:0;float:right;margin:-8px -8px 0 0;width:34px;height:34px;border:1px solid var(--line,#e2e8f0);border-radius:8px;background:#fff;font-size:20px;line-height:1;cursor:pointer;color:#334155;z-index:2}
+.mx:hover{background:#f1f5f9}
 .modal .acts{display:flex;justify-content:flex-end;margin-top:10px}
 .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#111827;color:#fff;padding:9px 16px;border-radius:8px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:20}
 .toast.on{opacity:1}
@@ -173,7 +176,8 @@ td.chk input{width:16px;height:16px;cursor:pointer}
   </section>
 </main>
 
-<div class="modal-bg" id="modalBg"><div class="modal">
+<div class="modal-bg" id="modalBg"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="mTitle">
+  <button class="mx" id="mX" type="button" aria-label="닫기" title="닫기">×</button>
   <h3 id="mTitle"></h3><div class="hint" id="mSub"></div>
   <div class="card" style="margin-top:10px"><table id="tblFirm"></table></div>
   <div class="acts"><button class="btn" id="mClose">닫기</button></div>
@@ -486,7 +490,7 @@ function openFirm(k, g){
   <tfoot><tr><td></td><td></td><td class="l">합계 ${list.length}건</td><td></td><td></td><td>${fmt(list.reduce((a,r) => a + r.amt, 0))}</td></tr></tfoot>`;
   $("#modalBg").classList.add("on");
 }
-$("#mClose").onclick = () => $("#modalBg").classList.remove("on");
+$("#mClose").onclick = $("#mX").onclick = () => $("#modalBg").classList.remove("on");
 $("#modalBg").addEventListener("click", e => { if (e.target.id === "modalBg") $("#modalBg").classList.remove("on"); });
 document.addEventListener("keydown", e => { if (e.key === "Escape") $("#modalBg").classList.remove("on"); });
 
