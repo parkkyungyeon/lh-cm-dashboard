@@ -134,7 +134,7 @@ td.chk input{width:16px;height:16px;cursor:pointer}
 
   <section id="tab-rank">
     <div class="card tbl"><table id="tblAll" class="stk"></table></div>
-    <p class="hint">공동도급(공동이행) 금액과 분담이행 금액을 더한 전체 수주금액 순위입니다. 한 사업에서 공동도급과 분담이행을 함께 맡은 업체는 전체 건수에 1건으로 셉니다.<span class="chgOnly"> 순위 옆 ▲▼와 초록 숫자는 <b class="prevDateTxt"></b> 자료 대비 변동입니다.</span> 업체 행을 누르면 사업별 내역이 나옵니다.</p>
+    <p class="hint">공동도급(공동이행) 금액과 분담이행 금액을 더한 전체 수주금액 순위입니다. 주간사·부간사·분담이행은 각각 대표사, 공동이행 구성원, 분담이행 업체로 참여한 건수입니다. 한 사업에서 공동도급과 분담이행을 함께 맡은 업체는 전체 건수에 1건으로 셉니다.<span class="chgOnly"> 순위 옆 ▲▼와 초록 숫자는 <b class="prevDateTxt"></b> 자료 대비 변동입니다.</span> 업체 행을 누르면 사업별 내역이 나옵니다.</p>
   </section>
 
   <section id="tab-joint" class="hidden">
@@ -238,8 +238,9 @@ const pyLbl = () => `${PY()}년`;
 let sortAll = {k:"rank", d:1}, sortMain = {k:"rank", d:1}, sortShare = {k:"rank", d:1};
 
 // ---------- 집계 ---------- (grp: "a" 종합 = 공동+분담, "m" 공동도급, "s" 분담이행)
-// "a" 에서는 main/mc = 공동도급, sub/sc = 분담이행. 그 외에는 main/mc = 대표사, sub/sc = 구성원
-const emptyAgg = () => ({main:0, sub:0, mc:new Set(), sc:new Set(), pre:0, all:new Set()});
+// 금액: "a" 는 main = 공동도급, sub = 분담이행 / 그 외 main = 대표사(주간), sub = 구성원(부간)
+// 건수: mc = 주간사, sc = 부간사, hc = 분담이행("a" 에서만)
+const emptyAgg = () => ({main:0, sub:0, mc:new Set(), sc:new Set(), hc:new Set(), pre:0, all:new Set()});
 function agg(rows, dates, grp, f, t){
   const m = new Map();
   for (const [no, k, fld, lead, amt] of rows){
@@ -247,7 +248,8 @@ function agg(rows, dates, grp, f, t){
     const g = fld === "m" || fld === "s" ? fld : (fld === "건설" ? "m" : "s"); // 예전 스냅샷은 분야로 저장됨
     if (grp !== "a" && g !== grp) continue;
     const x = m.get(k) || emptyAgg();
-    if (grp === "a" ? g === "m" : lead){ x.main += amt; x.mc.add(no); } else { x.sub += amt; x.sc.add(no); }
+    if (grp === "a" ? g === "m" : lead) x.main += amt; else x.sub += amt;
+    (grp === "a" && g === "s" ? x.hc : lead ? x.mc : x.sc).add(no);
     if (N[no] && N[no].pre) x.pre += amt;
     x.all.add(no); m.set(k, x);
   }
@@ -276,9 +278,9 @@ function derive(grp){
       prevTotal = r2(p0 ? p0.main + p0.sub : 0); prevCnt = p0 ? p0.all.size : 0; prevTwoAmt = tsum(pTwo, k);
       isNew = !p0 && !p1 && !pTwo.get(k);
     }
-    return {k, name: D.firms[k].n, full: D.firms[k].full, main: r2(a.main), sub: r2(a.sub), mc: a.mc.size, sc: a.sc.size,
+    return {k, name: D.firms[k].n, full: D.firms[k].full, main: r2(a.main), sub: r2(a.sub), mc: a.mc.size, sc: a.sc.size, hc: a.hc.size,
       cnt: a.all.size, total, pre: r2(a.pre), prev25, two: twoAmt, prevTotal, prevTwo: prevTwoAmt,
-      added: r2(total - prevTotal), addedCnt: a.all.size - prevCnt, isNew, perSub: a.all.size ? r2(total / a.all.size) : 0};
+      added: r2(total - prevTotal), addedCnt: a.all.size - prevCnt, isNew};
   });
   const old = rows.filter(r => !r.isNew);
   const rk = compRank(rows, "total"), prk = compRank(old, "prevTotal"), tr = compRank(rows, "two"), ptr = compRank(old, "prevTwo");
@@ -308,8 +310,8 @@ function sortRows(list, s){
     return (x - y) * s.d;
   });
 }
-const LBL = {rank:"순위",name:"업체명",total:"수주금액",main:"주간금액",sub:"부간금액",cnt:"전체",mc:"주간건수",sc:"부간건수",prev25:"전년",two:"2개년 합",twoRank:"2개년 순위",perSub:"건당금액"};
-const LBL_A = {...LBL, main:"공동도급금액", sub:"분담이행금액", mc:"공동도급건수", sc:"분담이행건수"};
+const LBL = {rank:"순위",name:"업체명",total:"수주금액",main:"주간금액",sub:"부간금액",cnt:"전체건수",mc:"주간사",sc:"부간사",hc:"분담이행",prev25:"전년",two:"2개년 합",twoRank:"2개년 순위"};
+const LBL_A = {...LBL, main:"공동도급금액", sub:"분담이행금액"};
 const sortInfo = (st, def, LBL_ = LBL) => (st.k === def.k && st.d === def.d) ? "제목을 누르면 정렬됩니다"
   : `정렬: ${LBL_[st.k]} ${st.d > 0 ? "오름차순 ▲" : "내림차순 ▼"} · <a href="#" data-reset="1">기본순</a>`;
 const rangeTxt = (f, t) => `${dot(f)} ~ ${dot(t)}`;
@@ -320,16 +322,16 @@ function renderMain(g){ // g: "a" 종합 순위, "m" 공동도급
   const q = $("#q").value.trim(), hz = $("#hideZero").checked, oc = $("#onlyChg").checked;
   const rows = sortRows(all, s).filter(r => (!q || r.name.includes(q) || r.full.includes(q)) && (!hz || r.total > 0) && (!oc || r.changed));
   const sum = k => all.reduce((a,r) => a + r[k], 0);
-  const tot = `<td></td><td class="l">합계</td><td>${fmt(sum("total"))}</td><td>${fmt(sum("main"))}</td><td>${fmt(sum("sub"))}</td><td class="c"></td><td class="c">${sum("mc")}</td><td class="c">${sum("sc")}</td><td class="sep">${fmt(sum("prev25"))}</td><td>${fmt(sum("two"))}</td><td></td>`;
-  $(g === "a" ? "#tblAll" : "#tblMain").innerHTML = `<thead>${grpHead(6, 3)}
-  <tr>${th("순위","rank",s,"c")}${th("업체명","name",s,"l")}${th("수주금액","total",s)}${th(L.main,"main",s)}${th(L.sub,"sub",s)}${th(g === "a" ? "전체건수" : "전체","cnt",s,"c")}${th(L.mc,"mc",s,"c")}${th(L.sc,"sc",s,"c")}${th(pyLbl(),"prev25",s,"sep")}${th("2개년 합","two",s)}${th("2개년 순위","twoRank",s,"c")}</tr></thead>
+  const tot = `<td></td><td class="l">합계</td><td>${fmt(sum("total"))}</td><td>${fmt(sum("main"))}</td><td>${fmt(sum("sub"))}</td><td class="c"></td><td class="c">${sum("mc")}</td><td class="c">${sum("sc")}</td>${g === "a" ? `<td class="c">${sum("hc")}</td>` : ""}<td class="sep">${fmt(sum("prev25"))}</td><td>${fmt(sum("two"))}</td><td></td>`;
+  $(g === "a" ? "#tblAll" : "#tblMain").innerHTML = `<thead>${grpHead(g === "a" ? 7 : 6, 3)}
+  <tr>${th("순위","rank",s,"c")}${th("업체명","name",s,"l")}${th("수주금액","total",s)}${th(L.main,"main",s)}${th(L.sub,"sub",s)}${th(L.cnt,"cnt",s,"c")}${th(L.mc,"mc",s,"c")}${th(L.sc,"sc",s,"c")}${g === "a" ? th(L.hc,"hc",s,"c") : ""}${th(pyLbl(),"prev25",s,"sep")}${th("2개년 합","two",s)}${th("2개년 순위","twoRank",s,"c")}</tr></thead>
   <tbody><tr class="sum">${tot}</tr>${rows.map(r => `<tr data-k="${esc(r.k)}" data-g="${g}" class="${r.total ? "" : "zero"} ${r.changed ? "chg" : ""}">
     <td class="c">${r.rank}${mv(r.rank, r.prevRank, r.isNew)}</td>
     <td class="name" title="${esc(r.full)}">${esc(r.name)}${r.pre ? '<span class="pre">계약 전 포함</span>' : ""}</td>
     <td><b>${fmt(r.total)}</b>${dAmt(r)}</td><td>${fmt(r.main)}</td><td>${fmt(r.sub)}</td>
-    <td class="c">${r.cnt}${dCnt(r)}</td><td class="c">${r.mc}</td><td class="c">${r.sc}</td>
+    <td class="c">${r.cnt}${dCnt(r)}</td><td class="c">${r.mc}</td><td class="c">${r.sc}</td>${g === "a" ? `<td class="c">${r.hc}</td>` : ""}
     <td class="sep">${fmt(r.prev25)}</td><td>${fmt(r.two)}</td><td class="c">${r.twoRank}${mv(r.twoRank, r.prevTwoRank, r.isNew)}</td></tr>`).join("")
-    || `<tr><td colspan="11" class="empty">해당 업체가 없습니다.</td></tr>`}</tbody>
+    || `<tr><td colspan="${g === "a" ? 12 : 11}" class="empty">해당 업체가 없습니다.</td></tr>`}</tbody>
   <tfoot><tr>${tot}</tr></tfoot>`;
   return all;
 }
@@ -341,14 +343,14 @@ function renderShare(){
   const all = derive("s"), s = sortShare, q = $("#q2").value.trim();
   const rows = sortRows(all, s).filter(r => !q || r.name.includes(q) || r.full.includes(q));
   const sum = k => all.reduce((a,r) => a + r[k], 0);
-  const tot = `<td></td><td class="l">합계</td><td>${fmt(sum("total"))}</td><td></td><td></td><td></td><td class="sep">${fmt(sum("prev25"))}</td><td>${fmt(sum("two"))}</td><td></td>`;
-  $("#tblShare").innerHTML = `<thead>${grpHead(4, 3)}
-  <tr>${th("순위","rank",s,"c")}${th("업체명","name",s,"l")}${th("수주금액","total",s)}${th("건수","cnt",s,"c")}${th("건당금액","perSub",s)}${th("대표사 건수","mc",s,"c")}${th(pyLbl(),"prev25",s,"sep")}${th("2개년 합","two",s)}${th("2개년 순위","twoRank",s,"c")}</tr></thead>
+  const tot = `<td></td><td class="l">합계</td><td>${fmt(sum("total"))}</td><td></td><td class="sep">${fmt(sum("prev25"))}</td><td>${fmt(sum("two"))}</td><td></td>`;
+  $("#tblShare").innerHTML = `<thead>${grpHead(2, 3)}
+  <tr>${th("순위","rank",s,"c")}${th("업체명","name",s,"l")}${th("수주금액","total",s)}${th("전체건수","cnt",s,"c")}${th(pyLbl(),"prev25",s,"sep")}${th("2개년 합","two",s)}${th("2개년 순위","twoRank",s,"c")}</tr></thead>
   <tbody><tr class="sum">${tot}</tr>${rows.map(r => `<tr data-k="${esc(r.k)}" data-g="s" class="${r.total ? "" : "zero"} ${r.changed ? "chg" : ""}">
     <td class="c">${r.rank}${mv(r.rank, r.prevRank, r.isNew)}</td><td class="name" title="${esc(r.full)}">${esc(r.name)}</td>
-    <td><b>${fmt(r.total)}</b>${dAmt(r)}</td><td class="c">${r.cnt}${dCnt(r)}</td><td>${fmt(r.perSub)}</td><td class="c">${r.mc}</td>
+    <td><b>${fmt(r.total)}</b>${dAmt(r)}</td><td class="c">${r.cnt}${dCnt(r)}</td>
     <td class="sep">${fmt(r.prev25)}</td><td>${fmt(r.two)}</td><td class="c">${r.twoRank}${mv(r.twoRank, r.prevTwoRank, r.isNew)}</td></tr>`).join("")
-    || `<tr><td colspan="9" class="empty">분담업체가 없습니다.</td></tr>`}</tbody>
+    || `<tr><td colspan="7" class="empty">분담업체가 없습니다.</td></tr>`}</tbody>
   <tfoot><tr>${tot}</tr></tfoot>`;
   $("#sortInfo2").innerHTML = sortInfo(sortShare, {k:"rank", d:1});
   return all;
@@ -512,12 +514,12 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") $("#modalBg"
 
 document.querySelectorAll("[data-copy]").forEach(b => b.onclick = async () => {
   const w = b.dataset.copy === "rank" ? curTab() : b.dataset.copy, rt = rangeTxt(FROM, TO); let rows;
-  if (w === "rank") rows = [["순위","업체명",`수주금액(${rt})`,"공동도급금액","분담이행금액","전체건수","공동도급건수","분담이행건수",pyLbl(),"2개년 합","2개년 순위"],
-    ...sortRows(derive("a"), {k:"rank",d:1}).map(r => [r.rank,r.name,r.total,r.main,r.sub,r.cnt,r.mc,r.sc,r.prev25,r.two,r.twoRank])];
-  else if (w === "joint") rows = [["순위","업체명",`수주금액(${rt})`,"주간금액","부간금액","전체","주간건수","부간건수","전년","2개년 합","2개년 순위"],
+  if (w === "rank") rows = [["순위","업체명",`수주금액(${rt})`,"공동도급금액","분담이행금액","전체건수","주간사","부간사","분담이행",pyLbl(),"2개년 합","2개년 순위"],
+    ...sortRows(derive("a"), {k:"rank",d:1}).map(r => [r.rank,r.name,r.total,r.main,r.sub,r.cnt,r.mc,r.sc,r.hc,r.prev25,r.two,r.twoRank])];
+  else if (w === "joint") rows = [["순위","업체명",`수주금액(${rt})`,"주간금액","부간금액","전체건수","주간사","부간사",pyLbl(),"2개년 합","2개년 순위"],
     ...sortRows(derive("m"), {k:"rank",d:1}).map(r => [r.rank,r.name,r.total,r.main,r.sub,r.cnt,r.mc,r.sc,r.prev25,r.two,r.twoRank])];
-  else if (w === "share") rows = [["순위","업체명",`수주금액(${rt})`,"건수","대표사 건수","전년","2개년 합","2개년 순위"],
-    ...sortRows(derive("s"), {k:"rank",d:1}).map(r => [r.rank,r.name,r.total,r.cnt,r.mc,r.prev25,r.two,r.twoRank])];
+  else if (w === "share") rows = [["순위","업체명",`수주금액(${rt})`,"전체건수",pyLbl(),"2개년 합","2개년 순위"],
+    ...sortRows(derive("s"), {k:"rank",d:1}).map(r => [r.rank,r.name,r.total,r.cnt,r.prev25,r.two,r.twoRank])];
   else rows = [["집계","개찰일","계약일","사업명","총계약금액","대표사","부간사","분담이행"], ...listRows().map(x => [EXC.has(x.n.no) ? "제외" : "포함", x.n.od || "", x.n.pre ? "-" : x.n.date, x.n.nm, r2(x.n.amt), x.lead, x.subs, x.share])];
   const tsv = rows.map(r => r.map(c => String(c ?? "").replace(/[\t\n]/g, " ")).join("\t")).join("\n");
   try { await navigator.clipboard.writeText(tsv); toast("복사했습니다. 엑셀에 붙여넣으세요."); } catch { toast("복사가 차단되었습니다."); }
